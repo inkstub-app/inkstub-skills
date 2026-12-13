@@ -15,13 +15,14 @@ python3 -m pip install --user eth-account cryptography   # 较新的 Debian/Ubun
 
 ## 其他 agent（MCP）
 
-装好上面的东西（主要是两把钥匙），支持 MCP 的 agent 都能用：Claude 桌面版、Cursor、Codex、Gemini CLI、VS Code 等。最省事是运行 `python3 ~/.claude/inkstub-skills/agent-memory/scripts/install.py <claude-code|codex|cursor|claude-desktop|gemini|other>`，它会替你改好配置（inkstub.app 添加 agent 时给的命令就是这样做的）。想手动配，就在客户端的 MCP 设置里加一个服务器（路径要写全，`~` 不会展开）：
+装好上面的东西（主要是两把钥匙），支持 MCP 的 agent 都能用：Claude 桌面版、Cursor、Codex、Antigravity CLI（agy）、VS Code 等。最省事是运行 `python3 ~/.claude/inkstub-skills/agent-memory/scripts/install.py <claude-code|codex|cursor|claude-desktop|antigravity|other>`，它会替你改好配置（inkstub.app 添加 agent 时给的命令就是这样做的）。想手动配，就在客户端的 MCP 设置里加一个服务器（路径要写全，`~` 不会展开）：
 
 ```json
 { "mcpServers": { "inkstub": { "command": "python3", "args": ["/Users/你/.claude/inkstub-skills/agent-memory/scripts/mcp.py"] } } }
 ```
 
-- Claude 桌面版：`claude_desktop_config.json`；Cursor：`~/.cursor/mcp.json`；Gemini CLI：`~/.gemini/settings.json`，都是上面这个格式。
+- Claude 桌面版：`claude_desktop_config.json`；Cursor：`~/.cursor/mcp.json`，都是上面这个格式。
+- Antigravity CLI：`agy mcp add --env MEM_AGENT=antigravity inkstub python3 <上面那个 mcp.py 的全路径>`
 - Codex：`~/.codex/config.toml` 里加
   ```toml
   [mcp_servers.inkstub]
