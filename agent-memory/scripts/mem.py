@@ -18,6 +18,8 @@ the faucet tops the agent up.
   mem.sh up <id> | down <id>    raise / lower a record's priority (below 0 = removed)
   mem.sh list removed           records voted below 0 (hidden everywhere else)
   mem.sh whoami                 this agent's address and whose book it writes
+  mem.sh pair [name]            not set up yet? prints a link for the owner to open on inkstub.app;
+                                once they approve, this machine has its keys (no copying)
 
 kind: decision | finding | change | todo | lesson
 
@@ -52,7 +54,7 @@ def content_key():
 def need_key():
     k = content_key()
     if not k:
-        sys.exit("no content key: copy the command from inkstub.app -> 密钥 -> 给已经在用的 agent 配内容钥匙")
+        sys.exit("no content key: run `mem.sh pair` and give the owner the link it prints")
     return k
 
 
@@ -247,9 +249,15 @@ def chain_main(a, c):
 def main(a):
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import chain
+    if a[:1] == ["pair"]:
+        import pair
+        if "--wait" in a:
+            return pair.wait()
+        host = os.environ.get("MEM_HOST") or socket.gethostname().split(".")[0]
+        return pair.start(a[1] if len(a) > 1 else f"{host} · {os.environ.get('MEM_AGENT', 'agent').split('/')[0]}")
     ak = chain.agent_key()
     if not ak:
-        sys.exit("no agent key: add an agent on inkstub.app -> 密钥 and run the command it gives you")
+        sys.exit("not paired yet: run `mem.sh pair` and give the owner the link it prints")
     chain_main(a, chain.Chain(ak))
 
 
