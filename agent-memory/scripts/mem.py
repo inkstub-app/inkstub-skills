@@ -221,12 +221,18 @@ def chain_main(a, c):
         c.set_status(int(a[1]), a[2])
         print(a[1], a[2])
     elif cmd == "name":
+        a = [x for x in a if x != "--agent"] + (["--agent"] if "--agent" in a else [])
         rows = chain_rows(c, k)
         sessions = sorted({r["session"] for r in rows if r["session"] and
                            (r["session"].startswith(a[1]) or r["session_name"] == a[1])})
         if len(sessions) != 1:
             sys.exit(f"'{a[1]}' matches {len(sessions)} conversations: {', '.join(s[:8] for s in sessions)}")
-        hidden = chain_sessions(k, c.session_names()).get(sessions[0], {}).get("hidden", False)
+        named = c.session_names()
+        if "--agent" in a:  # an agent naming its own conversation never overrides a name the owner chose
+            last = max((i for i, p in enumerate(named) if (open_json(k, p) or {}).get("session") == sessions[0]), default=None)
+            if last is not None and c.session_namers()[last] == c.owner().lower():
+                sys.exit("the owner named this conversation; keeping their name")
+        hidden = chain_sessions(k, named).get(sessions[0], {}).get("hidden", False)
         c.name_session(sealed_json(k, {"session": sessions[0], "name": a[2], "hidden": hidden}))
         print(sessions[0], a[2])
     elif cmd in ("up", "down"):

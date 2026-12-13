@@ -134,6 +134,13 @@ class Chain:
 
     # ---- reads ----
 
+    def session_namers(self):
+        """Who sent each session-name entry, in the same order as session_names()."""
+        me = "0x" + self.owner().lower()[2:].rjust(64, "0")
+        logs = rpc("eth_getLogs", {"address": CONTRACT, "fromBlock": "0x0", "toBlock": "latest",
+                                   "topics": [self.topic("SessionNamed(address)"), me]})
+        return [rpc("eth_getTransactionByHash", lg["transactionHash"])["from"].lower() for lg in logs]
+
     def session_names(self):
         return self.call("sessionNamesOf(address)", ["address"], [self.owner()], ["bytes[]"])[0]
 
