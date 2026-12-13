@@ -28,7 +28,7 @@ Once the conversation's subject is clear, name it with inkstub_name_session (a f
 When the owner asks what was decided, found or left open, answer from inkstub_list / inkstub_find. Open todos come highest priority first: work from the top. When a todo is finished or abandoned, set its status. If the owner is frustrated, first search for an earlier decision or lesson you went against, then record the lesson."""
 
 TOOLS = [
-    {"name": "inkstub_record", "description": "Write one record into the owner's Inkstub book.",
+    {"name": "inkstub_record", "description": "Write one record into the owner's Inkstub book. Call it on your own, right after the owner decides something, you establish a finding with data, something ships, a next step is agreed, or the owner corrects you; don't wait to be asked.",
      "inputSchema": {"type": "object", "required": ["kind", "topic", "title"], "properties": {
          "kind": {"type": "string", "enum": KINDS},
          "topic": {"type": "string", "description": "short project word, reuse existing topics"},
@@ -40,7 +40,7 @@ TOOLS = [
      "inputSchema": {"type": "object", "properties": {
          "filter": {"type": "string", "description": "open | removed | a kind | a topic | host:<h> | agent:<a> | session:<id>; empty for all"},
          "limit": {"type": "integer", "default": 30}}}},
-    {"name": "inkstub_find", "description": "Search records by text in topic, title and body.",
+    {"name": "inkstub_find", "description": "Search records by text in topic, title and body. Use it before answering what was decided, found or left open, and when the owner is frustrated (was this decided before?).",
      "inputSchema": {"type": "object", "required": ["text"], "properties": {
          "text": {"type": "string"}, "limit": {"type": "integer", "default": 20}}}},
     {"name": "inkstub_set_status", "description": "Mark a record open, done or dropped.",
