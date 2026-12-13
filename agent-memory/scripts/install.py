@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Hook Inkstub into an agent on this machine (run after the keys are saved and the repo is cloned).
 
-  python3 install.py <claude-code|codex|cursor|claude-desktop|gemini|other>
+  python3 install.py <claude-code|codex|cursor|claude-desktop|antigravity|other>
 
 Safe to run again: whatever is already set up is left alone, and a config file that
 does not parse is never overwritten.
@@ -61,6 +61,16 @@ def codex():
     print(f"added inkstub to {path}; restart Codex to pick it up")
 
 
+def antigravity():
+    import shutil
+    import subprocess
+    agy = shutil.which("agy")
+    if not agy:
+        sys.exit("agy not found: install Antigravity CLI first (https://antigravity.google/cli)")
+    subprocess.run([agy, "mcp", "add", "--env", "MEM_AGENT=antigravity", "inkstub", sys.executable, MCP], check=True)
+    print("added inkstub to Antigravity CLI (agy mcp list shows it)")
+
+
 def claude_desktop():
     if sys.platform == "darwin":
         d = "~/Library/Application Support/Claude"
@@ -86,7 +96,7 @@ TARGETS = {
     "codex": codex,
     "cursor": lambda: merge_json("~/.cursor/mcp.json", "cursor"),
     "claude-desktop": claude_desktop,
-    "gemini": lambda: merge_json("~/.gemini/settings.json", "gemini-cli"),
+    "antigravity": antigravity,
     "other": other,
 }
 
