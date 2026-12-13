@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Inkstub (烂笔头) as an MCP server (stdio), for agents that speak MCP: Claude Desktop,
 Cursor, Codex, VS Code and others. Each tool runs mem.py on this machine, so the keys
-in ~/.config/agent-memory/ never leave it. No dependencies beyond the skill's own.
+in ~/.config/inkstub/ never leave it. No dependencies beyond the skill's own.
 
-Client config:  {"command": "python3", "args": ["~/.claude/inkstub-skills/agent-memory/scripts/mcp.py"]}
+Client config:  {"command": "python3", "args": ["~/.claude/inkstub-skills/inkstub/scripts/mcp.py"]}
 (give the full path; set env MEM_AGENT to name the agent, else the client's name is used).
 """
 import json
@@ -76,7 +76,9 @@ def args_for(name, a):
 
 
 def paired():
-    d = os.path.expanduser("~/.config/agent-memory")
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from chain import keys_dir
+    d = keys_dir()
     return (os.environ.get("MEM_AGENT_KEY") or os.path.exists(os.path.join(d, "agent_key"))) and \
         (os.environ.get("MEM_CONTENT_KEY") or os.path.exists(os.path.join(d, "content_key")))
 

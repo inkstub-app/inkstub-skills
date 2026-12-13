@@ -20,7 +20,7 @@ import urllib.request
 
 import chain
 
-DIR = os.path.expanduser("~/.config/agent-memory")
+DIR = chain.NEW_KEYS  # pairing always saves to ~/.config/inkstub
 STATE = os.path.join(DIR, "pairing.json")
 APP = os.environ.get("INKSTUB_APP", "https://inkstub.app")
 TTL = 15 * 60
@@ -46,13 +46,13 @@ def mailbox(id, body=None):
     url = f"{chain.FAUCET}/pair/{id}"
     if body is not None:
         return chain.post(url, body)
-    req = urllib.request.Request(url, headers={"User-Agent": "agent-memory-skill/2"})
+    req = urllib.request.Request(url, headers={"User-Agent": "inkstub-skill/3"})
     with urllib.request.urlopen(req, timeout=30) as r:
         return json.load(r)
 
 
 def paired():
-    return chain.agent_key() and os.path.exists(os.path.join(DIR, "content_key"))
+    return chain.agent_key() and os.path.exists(os.path.join(chain.keys_dir(), "content_key"))
 
 
 def link(state):

@@ -35,7 +35,11 @@ When you delegate to a subagent, record once its result is back. Before answerin
 def link_skill(skills_dir, agent):
     """Agents with native skills (Claude Code, Codex, agy) read every skill's description at the start of
     each session and use it on their own: link this skill into their skills folder."""
-    link = os.path.join(home(skills_dir), "agent-memory")
+    old = os.path.join(home(skills_dir), "agent-memory")
+    if os.path.islink(old) and os.path.realpath(old) in (os.path.realpath(SKILL), os.path.realpath(os.path.join(SKILL, "..", "agent-memory"))):
+        os.remove(old)  # the same skill under its old name
+        print(f"removed old link {old}")
+    link = os.path.join(home(skills_dir), "inkstub")
     if os.path.lexists(link):
         return print(f"already set up: {link}")
     os.makedirs(os.path.dirname(link), exist_ok=True)

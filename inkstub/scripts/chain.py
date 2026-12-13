@@ -26,8 +26,21 @@ def libs():
     return Account, encode, decode, keccak
 
 
+NEW_KEYS = os.path.expanduser("~/.config/inkstub")
+OLD_KEYS = os.path.expanduser("~/.config/agent-memory")
+
+
+def keys_dir():
+    """Where this machine keeps its agent key and content key: ~/.config/inkstub, or the
+    older ~/.config/agent-memory on machines set up before the rename; new keys go to the first."""
+    for d in (NEW_KEYS, OLD_KEYS):
+        if any(os.path.exists(os.path.join(d, f)) for f in ("agent_key", "content_key")):
+            return d
+    return NEW_KEYS
+
+
 def agent_key_path():
-    return os.path.expanduser("~/.config/agent-memory/agent_key")
+    return os.path.join(keys_dir(), "agent_key")
 
 
 def agent_key():
@@ -39,7 +52,7 @@ def agent_key():
 
 def post(url, body):
     req = urllib.request.Request(url, data=json.dumps(body).encode(), method="POST",
-                                 headers={"Content-Type": "application/json", "User-Agent": "agent-memory-skill/2"})
+                                 headers={"Content-Type": "application/json", "User-Agent": "inkstub-skill/3"})
     try:
         with urllib.request.urlopen(req, timeout=60) as r:
             return json.load(r)
