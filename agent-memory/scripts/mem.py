@@ -139,13 +139,18 @@ def open_json(k, b):
         return None
 
 
-def chain_names(k, payloads):
-    names = {}
+def chain_sessions(k, payloads):
+    """Latest entry per session: {"name": ..., "hidden": ...}. The owner can rename or hide one on inkstub.app."""
+    out = {}
     for p in payloads:
         d = open_json(k, p)
         if d and d.get("session"):
-            names[d["session"]] = d.get("name")
-    return names
+            out[d["session"]] = {"name": d.get("name"), "hidden": bool(d.get("hidden"))}
+    return out
+
+
+def chain_names(k, payloads):
+    return {s: v["name"] for s, v in chain_sessions(k, payloads).items()}
 
 
 def chain_rows(c, k):
@@ -179,7 +184,7 @@ def chain_main(a, c):
                    "host": host, "agent": agent, "session": sess or None}
         print(c.write(kind, status, 0, 0, sealed_json(k, payload)))
         name = os.environ.get("MEM_SESSION_NAME") or transcript_info(sess)[0]
-        if sess and name and chain_names(k, c.session_names()).get(sess) != name:
+        if sess and name and sess not in chain_sessions(k, c.session_names()):
             c.name_session(sealed_json(k, {"session": sess, "name": name}))
     elif cmd in ("list", "find"):
         everywhere = "--all" in a
@@ -221,7 +226,8 @@ def chain_main(a, c):
                            (r["session"].startswith(a[1]) or r["session_name"] == a[1])})
         if len(sessions) != 1:
             sys.exit(f"'{a[1]}' matches {len(sessions)} conversations: {', '.join(s[:8] for s in sessions)}")
-        c.name_session(sealed_json(k, {"session": sessions[0], "name": a[2]}))
+        hidden = chain_sessions(k, c.session_names()).get(sessions[0], {}).get("hidden", False)
+        c.name_session(sealed_json(k, {"session": sessions[0], "name": a[2], "hidden": hidden}))
         print(sessions[0], a[2])
     elif cmd in ("up", "down"):
         p = c.vote(int(a[1]), cmd == "up")
