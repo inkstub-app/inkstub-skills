@@ -79,8 +79,12 @@ def call(name, a, env):
     if name == "inkstub_name_session":
         # The conversation is named on its first record; with none yet, keep the name for that one.
         env["MEM_SESSION_NAME"] = a["name"]
-        p = subprocess.run([sys.executable, MEM, "name", env["MEM_SESSION"], a["name"]], capture_output=True, text=True, env=env, timeout=300)
-        return {"content": [{"type": "text", "text": "ok: " + a["name"] if p.returncode == 0 else "will be used for this conversation's first record"}], "isError": False}
+        p = subprocess.run([sys.executable, MEM, "name", env["MEM_SESSION"], a["name"], "--agent"], capture_output=True, text=True, env=env, timeout=300)
+        out = p.stdout + p.stderr
+        text = ("ok: " + a["name"] if p.returncode == 0 else
+                "the owner already named this conversation; keeping their name" if "owner named" in out else
+                "will be used for this conversation's first record")
+        return {"content": [{"type": "text", "text": text}], "isError": False}
     p = subprocess.run([sys.executable, MEM] + args_for(name, a), capture_output=True, text=True, env=env, timeout=300)
     out = (p.stdout + p.stderr).strip() or "ok"
     return {"content": [{"type": "text", "text": out}], "isError": p.returncode != 0}
