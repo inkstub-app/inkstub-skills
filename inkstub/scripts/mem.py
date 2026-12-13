@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Agent Memory client for the Inkstub chain.
 
-This machine holds an agent key (~/.config/agent-memory/agent_key or
+This machine holds an agent key (~/.config/inkstub/agent_key, or ~/.config/agent-memory/ on older setups, or
 $MEM_AGENT_KEY) that the owner authorized on inkstub.app -> 密钥. Every record is
 written to the owner's book on the Inkstub chain, signed by this agent, and
 encrypted with the content key ($MEM_CONTENT_KEY, else
-~/.config/agent-memory/content_key) before it leaves this machine. Gas is free:
+content_key in the same folder) before it leaves this machine. Gas is free:
 the faucet tops the agent up.
 
   mem.sh add <kind> <topic> <title> [body] [ref1,ref2,...] [status]
@@ -42,7 +42,9 @@ PREFIX = "e1:"
 def content_key():
     k = os.environ.get("MEM_CONTENT_KEY", "").strip()
     if not k:
-        p = os.path.expanduser("~/.config/agent-memory/content_key")
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        from chain import keys_dir
+        p = os.path.join(keys_dir(), "content_key")
         if os.path.exists(p):
             k = open(p).read().strip()
     if not k:
