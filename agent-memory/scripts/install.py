@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Hook Inkstub into an agent on this machine (run after the keys are saved and the repo is cloned).
 
+Claude Code, Codex and agy get the skill (they load skills natively and use it on their own);
+Cursor and Claude Desktop, which have no skills, get the MCP server plus rules to paste.
+
   python3 install.py <claude-code|codex|cursor|claude-desktop|antigravity|other>
 
 Safe to run again: whatever is already set up is left alone, and a config file that
@@ -29,24 +32,15 @@ When you delegate to a subagent, record once its result is back. Before answerin
 """
 
 
-def add_rules(path):
-    """Put the when-to-record rules in the agent's global instructions; MCP instructions alone are not always read."""
-    path = home(path)
-    text = open(path).read() if os.path.exists(path) else ""
-    if "<!-- inkstub:start -->" in text:
-        start, end = text.index("<!-- inkstub:start -->"), text.index("<!-- inkstub:end -->") + len("<!-- inkstub:end -->\n")
-        new = text[:start] + RULES + text[end:]
-    else:
-        new = text + ("\n" if text and not text.endswith("\n") else "") + ("\n" if text else "") + RULES
-    if new == text:
-        return print(f"rules already in {path}")
-    try:
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(path, "w") as f:
-            f.write(new)
-    except PermissionError:
-        return print(f"{path} is read-only; so the agent records on its own, add this to it yourself:\n\n{RULES}")
-    print(f"added the when-to-record rules to {path}")
+def link_skill(skills_dir, agent):
+    """Agents with native skills (Claude Code, Codex, agy) read every skill's description at the start of
+    each session and use it on their own: link this skill into their skills folder."""
+    link = os.path.join(home(skills_dir), "agent-memory")
+    if os.path.lexists(link):
+        return print(f"already set up: {link}")
+    os.makedirs(os.path.dirname(link), exist_ok=True)
+    os.symlink(SKILL, link)
+    print(f"linked {link}; {agent} picks it up in new conversations")
 
 
 def server(agent):
@@ -74,40 +68,16 @@ def merge_json(path, agent):
 
 
 def claude_code():
-    link = home("~/.claude/skills/agent-memory")
-    if os.path.lexists(link):
-        return print(f"already set up: {link}")
-    os.makedirs(os.path.dirname(link), exist_ok=True)
-    os.symlink(SKILL, link)
-    print(f"linked {link}; Claude Code picks it up in new conversations")
+    link_skill("~/.claude/skills", "Claude Code")
 
 
 def codex():
-    path = home("~/.codex/config.toml")
-    add_rules("~/.codex/AGENTS.md")
-    text = open(path).read() if os.path.exists(path) else ""
-    if "[mcp_servers.inkstub]" in text:
-        return print(f"already set up in {path}")
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "a") as f:
-        f.write(f'\n[mcp_servers.inkstub]\ncommand = {json.dumps(sys.executable)}\nargs = [{json.dumps(MCP)}]\n'
-                f'env = {{ MEM_AGENT = "codex" }}\n')
-    print(f"added inkstub to {path}; restart Codex to pick it up")
+    link_skill("~/.codex/skills", "Codex")
 
 
 def antigravity():
-    import shutil
-    import subprocess
-    agy = shutil.which("agy")
-    if not agy:
-        sys.exit("agy not found: install Antigravity CLI first (https://antigravity.google/cli)")
     conf = home("~/.gemini/config")
-    add_rules(os.path.join(conf if os.path.isdir(conf) else home("~/.gemini"), "GEMINI.md"))
-    listed = subprocess.run([agy, "mcp", "list"], capture_output=True, text=True).stdout
-    if "inkstub" in listed:
-        return print("already set up in Antigravity CLI")
-    subprocess.run([agy, "mcp", "add", "--env", "MEM_AGENT=antigravity", "inkstub", sys.executable, MCP], check=True)
-    print("added inkstub to Antigravity CLI (agy mcp list shows it)")
+    link_skill(os.path.join(conf if os.path.isdir(conf) else home("~/.gemini"), "skills"), "Antigravity CLI (agy)")
 
 
 def claude_desktop():
