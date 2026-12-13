@@ -16,6 +16,36 @@ MCP = os.path.join(HERE, "mcp.py")
 home = os.path.expanduser
 
 
+RULES = """<!-- inkstub:start -->
+## Inkstub (烂笔头): the owner's project record
+The `inkstub` MCP tools keep the owner's record of decisions, findings, shipped changes, todos and lessons. You (the main agent; subagents return to you) must call `inkstub_record` right after each of these, without being asked:
+- decision: the owner decides, approves, rejects or postpones something
+- finding: something established with data (a measurement, a root cause, a result)
+- change: something shipped (merged, deployed, a job started or stopped)
+- todo: an agreed next step that is not done yet
+- lesson: the owner corrected or scolded you: what you did wrong, what to do instead
+When you delegate to a subagent, record once its result is back. Before answering what was decided, found or left open, look it up with `inkstub_list` / `inkstub_find`. Write in the owner's language: the title one plain sentence, the body the why and key numbers. Don't log routine progress.
+<!-- inkstub:end -->
+"""
+
+
+def add_rules(path):
+    """Put the when-to-record rules in the agent's global instructions; MCP instructions alone are not always read."""
+    path = home(path)
+    text = open(path).read() if os.path.exists(path) else ""
+    if "<!-- inkstub:start -->" in text:
+        start, end = text.index("<!-- inkstub:start -->"), text.index("<!-- inkstub:end -->") + len("<!-- inkstub:end -->\n")
+        new = text[:start] + RULES + text[end:]
+    else:
+        new = text + ("\n" if text and not text.endswith("\n") else "") + ("\n" if text else "") + RULES
+    if new == text:
+        return print(f"rules already in {path}")
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w") as f:
+        f.write(new)
+    print(f"added the when-to-record rules to {path}")
+
+
 def server(agent):
     return {"command": sys.executable, "args": [MCP], "env": {"MEM_AGENT": agent}}
 
@@ -51,6 +81,7 @@ def claude_code():
 
 def codex():
     path = home("~/.codex/config.toml")
+    add_rules("~/.codex/AGENTS.md")
     text = open(path).read() if os.path.exists(path) else ""
     if "[mcp_servers.inkstub]" in text:
         return print(f"already set up in {path}")
@@ -67,6 +98,11 @@ def antigravity():
     agy = shutil.which("agy")
     if not agy:
         sys.exit("agy not found: install Antigravity CLI first (https://antigravity.google/cli)")
+    conf = home("~/.gemini/config")
+    add_rules(os.path.join(conf if os.path.isdir(conf) else home("~/.gemini"), "GEMINI.md"))
+    listed = subprocess.run([agy, "mcp", "list"], capture_output=True, text=True).stdout
+    if "inkstub" in listed:
+        return print("already set up in Antigravity CLI")
     subprocess.run([agy, "mcp", "add", "--env", "MEM_AGENT=antigravity", "inkstub", sys.executable, MCP], check=True)
     print("added inkstub to Antigravity CLI (agy mcp list shows it)")
 
@@ -79,6 +115,10 @@ def claude_desktop():
     else:
         d = "~/.config/Claude"
     merge_json(os.path.join(d, "claude_desktop_config.json"), "claude-desktop")
+
+
+def paste_rules(where):
+    print(f"\nSo it records on its own, paste this into {where}:\n\n" + RULES.split("\n", 1)[1].rsplit("<!--", 1)[0])
 
 
 def other():
@@ -94,8 +134,8 @@ Read {os.path.join(SKILL, "SKILL.md")} once for the full rules (listing, statuse
 TARGETS = {
     "claude-code": claude_code,
     "codex": codex,
-    "cursor": lambda: merge_json("~/.cursor/mcp.json", "cursor"),
-    "claude-desktop": claude_desktop,
+    "cursor": lambda: (merge_json("~/.cursor/mcp.json", "cursor"), paste_rules("Cursor → Settings → Rules → User Rules")),
+    "claude-desktop": lambda: (claude_desktop(), paste_rules("Claude → Settings → Profile → personal preferences")),
     "antigravity": antigravity,
     "other": other,
 }
