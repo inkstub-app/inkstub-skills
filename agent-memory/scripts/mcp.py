@@ -10,6 +10,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 import uuid
 
 MEM = os.path.join(os.path.dirname(os.path.abspath(__file__)), "mem.py")
@@ -23,6 +24,7 @@ Write one record right after each of these happens, not batched at the end:
 - todo: an agreed next step not done yet (status open)
 - lesson: the owner corrected or scolded you: what you did wrong and what to do instead
 Titles are one plain sentence a reader understands alone; bodies give the why and key numbers in 2-4 sentences, in the owner's language. Don't log routine progress.
+Once the conversation's subject is clear, name it with inkstub_name_session (a few words in the owner's language, e.g. the project and the task); rename it if the subject changes.
 When the owner asks what was decided, found or left open, answer from inkstub_list / inkstub_find. Open todos come highest priority first: work from the top. When a todo is finished or abandoned, set its status. If the owner is frustrated, first search for an earlier decision or lesson you went against, then record the lesson."""
 
 TOOLS = [
@@ -47,6 +49,9 @@ TOOLS = [
     {"name": "inkstub_priority", "description": "Raise (up) or lower (down) a record's priority by one, only when the owner asks or to sink something obsolete. Below 0 hides it.",
      "inputSchema": {"type": "object", "required": ["id", "direction"], "properties": {
          "id": {"type": "integer"}, "direction": {"type": "string", "enum": ["up", "down"]}}}},
+    {"name": "inkstub_name_session", "description": "Name this conversation in the owner's book (shown as its filter chip on inkstub.app).",
+     "inputSchema": {"type": "object", "required": ["name"], "properties": {
+         "name": {"type": "string", "description": "a few words: project and task"}}}},
     {"name": "inkstub_whoami", "description": "This agent's address and whose book it writes in.",
      "inputSchema": {"type": "object", "properties": {}}},
 ]
@@ -71,6 +76,11 @@ def args_for(name, a):
 
 
 def call(name, a, env):
+    if name == "inkstub_name_session":
+        # The conversation is named on its first record; with none yet, keep the name for that one.
+        env["MEM_SESSION_NAME"] = a["name"]
+        p = subprocess.run([sys.executable, MEM, "name", env["MEM_SESSION"], a["name"]], capture_output=True, text=True, env=env, timeout=300)
+        return {"content": [{"type": "text", "text": "ok: " + a["name"] if p.returncode == 0 else "will be used for this conversation's first record"}], "isError": False}
     p = subprocess.run([sys.executable, MEM] + args_for(name, a), capture_output=True, text=True, env=env, timeout=300)
     out = (p.stdout + p.stderr).strip() or "ok"
     return {"content": [{"type": "text", "text": out}], "isError": p.returncode != 0}
@@ -90,6 +100,7 @@ def main():
             if method == "initialize":
                 if "MEM_AGENT" not in env:
                     env["MEM_AGENT"] = (params.get("clientInfo") or {}).get("name") or "mcp"
+                env.setdefault("MEM_SESSION_NAME", f"{env['MEM_AGENT'].split('/')[0]} {time.strftime('%m-%d')}")
                 result = {"protocolVersion": params.get("protocolVersion", "2025-06-18"),
                           "capabilities": {"tools": {}},
                           "serverInfo": {"name": "inkstub", "version": "1.0.0"},
