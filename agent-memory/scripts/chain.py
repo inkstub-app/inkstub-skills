@@ -139,14 +139,70 @@ class Chain:
 
     REC = "(uint256,address,address,uint8,uint8,int32,uint64,bytes)"
 
-    def book(self):
-        """Every record in this agent's book, read from contract storage page by page (oldest first)."""
-        o = self.owner()
-        n = self.call("bookSize(address)", ["address"], [o], ["uint256"])[0]
+    def _raw(self, r):
+        id, _, writer, kind, status, prio, ts, payload = r
+        return {"id": id, "writer": writer, "kind": kind, "status": status, "priority": prio, "ts": ts, "payload": payload.hex()}
+
+    def _pages(self, o, start, end):
         out = []
-        for start in range(0, n, 100):
-            for id, _, writer, kind, status, prio, ts, payload in self.call(
-                    "page(address,uint256,uint256)", ["address", "uint256", "uint256"], [o, start, 100], [self.REC + "[]"])[0]:
-                out.append({"id": id, "kind": KINDS[kind], "status": STATUSES[status], "priority": prio,
-                            "ts": datetime.fromtimestamp(ts, timezone.utc).isoformat(), "writer": writer, "payload": payload})
-        return out, self.session_names()
+        for s in range(start, end, 100):
+            out += [self._raw(r) for r in self.call("page(address,uint256,uint256)", ["address", "uint256", "uint256"],
+                                                    [o, s, 100], [self.REC + "[]"])[0]]
+        return out
+
+    def _sync(self, o, have):
+        """Bring the cached book up to date: read only new records, and re-read the ones events say changed."""
+        block = int(rpc("eth_blockNumber"), 16)
+        names = lambda: [b.hex() for b in self.session_names()]
+        if not have:
+            n = self.call("bookSize(address)", ["address"], [o], ["uint256"])[0]
+            return {"size": n, "block": block, "recs": self._pages(o, 0, n), "names": names()}
+        if block <= have["block"]:
+            return have
+        me = "0x" + o.lower()[2:].rjust(64, "0")
+        record_events = {self.topic(e) for e in ("Recorded(uint256,address,address,uint8,uint8,int32,uint64)",
+                                                 "StatusChanged(uint256,address,uint8)", "Voted(uint256,address,int32)",
+                                                 "ContentReplaced(uint256,address)")}
+        named = self.topic("SessionNamed(address)")
+        logs = rpc("eth_getLogs", {"address": CONTRACT, "fromBlock": hex(have["block"] + 1), "toBlock": hex(block)})
+        mine = [lg for lg in logs if (lg["topics"][0] in record_events and lg["topics"][2].lower() == me)
+                or (lg["topics"][0] == named and lg["topics"][1].lower() == me)]
+        have = dict(have, block=block)
+        if not mine:
+            return have
+        n = self.call("bookSize(address)", ["address"], [o], ["uint256"])[0]
+        known = {r["id"] for r in have["recs"]}
+        # A known record only changes through a status change, a vote or an erase (Recorded is for new ones).
+        recorded = self.topic("Recorded(uint256,address,address,uint8,uint8,int32,uint64)")
+        touched = sorted({int(lg["topics"][1], 16) for lg in mine if lg["topics"][0] in record_events - {recorded}} & known)
+        fresh = {}
+        if touched:
+            data = lambda id: "0x" + (self.sel("get(uint256)") + self.encode(["uint256"], [id])).hex()
+            got = post(RPC, [{"jsonrpc": "2.0", "id": i, "method": "eth_call", "params": [{"to": CONTRACT, "data": data(id)}, "latest"]}
+                             for i, id in enumerate(touched)])
+            for r in got:
+                rec = self._raw(self.decode([self.REC], bytes.fromhex(r["result"][2:]))[0])
+                fresh[rec["id"]] = rec
+        recs = [fresh.get(r["id"], r) for r in have["recs"]] + self._pages(o, have["size"], n)
+        return dict(have, size=n, recs=recs, names=names() if any(lg["topics"][0] == named for lg in mine) else have["names"])
+
+    def book(self):
+        """Every record in this agent's book (oldest first) and the session names.
+        The ciphertext is cached in ~/.cache/inkstub, so each call reads only what changed on chain."""
+        o = self.owner()
+        path = os.path.expanduser(f"~/.cache/inkstub/book-{CONTRACT.lower()}-{o.lower()}.json")
+        try:
+            have = json.load(open(path))
+        except (OSError, ValueError):
+            have = None
+        b = self._sync(o, have)
+        if b is not have:
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            tmp = path + ".tmp"
+            with open(tmp, "w") as f:
+                json.dump(b, f)
+            os.replace(tmp, path)
+        out = [{"id": r["id"], "kind": KINDS[r["kind"]], "status": STATUSES[r["status"]], "priority": r["priority"],
+                "ts": datetime.fromtimestamp(r["ts"], timezone.utc).isoformat(), "writer": r["writer"],
+                "payload": bytes.fromhex(r["payload"])} for r in b["recs"]]
+        return out, [bytes.fromhex(x) for x in b["names"]]
