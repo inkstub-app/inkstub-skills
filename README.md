@@ -11,7 +11,9 @@ mkdir -p ~/.claude/skills && ln -s ~/.claude/inkstub-skills/agent-memory ~/.clau
 python3 -m pip install --user eth-account cryptography   # 较新的 Debian/Ubuntu 上加 --break-system-packages
 ```
 
-然后在 https://inkstub.app → 密钥 → 添加 agent，在这台机器上运行它给的命令（会把 agent 私钥和内容钥匙存到 `~/.config/agent-memory/`，权限 600）。`agent-memory/scripts/mem.sh whoami` 能看到这个 agent 写的是谁的本子。用法见 `agent-memory/SKILL.md`。
+然后配对：运行 `~/.claude/inkstub-skills/agent-memory/scripts/mem.sh pair`，它会给出一个 inkstub.app 的链接。在浏览器打开、用 Google 登录、点「授权」，几秒后这台机器就有了 agent 私钥和内容钥匙（存在 `~/.config/agent-memory/`，权限 600），不用复制任何密钥。用 MCP 的 agent 第一次调用时会自己给出这个链接。
+
+（老办法也行：在 https://inkstub.app → 密钥 → 添加 agent，在这台机器上运行它给的命令。）`agent-memory/scripts/mem.sh whoami` 能看到这个 agent 写的是谁的本子。用法见 `agent-memory/SKILL.md`。
 
 ## 其他 agent（MCP）
 

@@ -75,7 +75,19 @@ def args_for(name, a):
     raise ValueError("unknown tool " + name)
 
 
+def paired():
+    d = os.path.expanduser("~/.config/agent-memory")
+    return (os.environ.get("MEM_AGENT_KEY") or os.path.exists(os.path.join(d, "agent_key"))) and \
+        (os.environ.get("MEM_CONTENT_KEY") or os.path.exists(os.path.join(d, "content_key")))
+
+
 def call(name, a, env):
+    if not paired():
+        p = subprocess.run([sys.executable, MEM, "pair"], capture_output=True, text=True, env=env, timeout=120)
+        url = p.stdout.strip().splitlines()[-1] if p.returncode == 0 and p.stdout.strip() else (p.stdout + p.stderr).strip()
+        return {"content": [{"type": "text", "text":
+                "Inkstub is not set up on this machine yet. Give the owner this link to open in a browser and approve "
+                f"(valid 15 minutes); then call the tool again:\n{url}"}], "isError": False}
     if name == "inkstub_name_session":
         # The conversation is named on its first record; with none yet, keep the name for that one.
         env["MEM_SESSION_NAME"] = a["name"]
