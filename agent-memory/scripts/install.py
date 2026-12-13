@@ -40,9 +40,12 @@ def add_rules(path):
         new = text + ("\n" if text and not text.endswith("\n") else "") + ("\n" if text else "") + RULES
     if new == text:
         return print(f"rules already in {path}")
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "w") as f:
-        f.write(new)
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as f:
+            f.write(new)
+    except PermissionError:
+        return print(f"{path} is read-only; so the agent records on its own, add this to it yourself:\n\n{RULES}")
     print(f"added the when-to-record rules to {path}")
 
 
