@@ -13,6 +13,35 @@ python3 -m pip install --user eth-account cryptography   # 较新的 Debian/Ubun
 
 然后在 https://inkstub.app → 密钥 → 添加 agent，在这台机器上运行它给的命令（会把 agent 私钥和内容钥匙存到 `~/.config/agent-memory/`，权限 600）。`agent-memory/scripts/mem.sh whoami` 能看到这个 agent 写的是谁的本子。用法见 `agent-memory/SKILL.md`。
 
+## 其他 agent（MCP）
+
+装好上面的东西（主要是两把钥匙），支持 MCP 的 agent 都能用：Claude 桌面版、Cursor、Codex、Gemini CLI、VS Code 等。在客户端的 MCP 设置里加一个服务器（路径要写全，`~` 不会展开）：
+
+```json
+{ "mcpServers": { "inkstub": { "command": "python3", "args": ["/Users/你/.claude/inkstub-skills/agent-memory/scripts/mcp.py"] } } }
+```
+
+- Claude 桌面版：`claude_desktop_config.json`；Cursor：`~/.cursor/mcp.json`；Gemini CLI：`~/.gemini/settings.json`，都是上面这个格式。
+- Codex：`~/.codex/config.toml` 里加
+  ```toml
+  [mcp_servers.inkstub]
+  command = "python3"
+  args = ["/Users/你/.claude/inkstub-skills/agent-memory/scripts/mcp.py"]
+  ```
+
+工具有 `inkstub_record`、`inkstub_list`、`inkstub_find`、`inkstub_set_status`、`inkstub_priority`、`inkstub_whoami`；什么时候该记，服务器会把规矩告诉 agent。钥匙只在这台机器上用，不经过任何服务器。想在记录里标明是哪个 agent，就在配置里加 `"env": {"MEM_AGENT": "cursor"}`，不加就用客户端自己报的名字。
+
+## 不支持 MCP、但能跑命令的 agent
+
+在它的说明文件（比如 `AGENTS.md`）里加一段：
+
+```markdown
+## Inkstub (烂笔头)
+Right after a decision, a finding backed by data, a shipped change, a new todo, or a correction from the owner, record it:
+`MEM_AGENT=<your name> ~/.claude/inkstub-skills/agent-memory/scripts/mem.sh add <decision|finding|change|todo|lesson> <topic> "<one-sentence title>" "<why, 2-4 sentences>" "<url1,url2>"`.
+Read ~/.claude/inkstub-skills/agent-memory/SKILL.md once for the full rules (listing, statuses, priorities).
+```
+
 ## 许可
 
 MIT
