@@ -49,7 +49,7 @@ def content_key():
             k = open(p).read().strip()
     if not k:
         return None
-    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    from purecrypto import AESGCM
     return AESGCM(base64.urlsafe_b64decode(k + "=" * (-len(k) % 4)))
 
 
