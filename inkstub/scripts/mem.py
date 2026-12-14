@@ -24,8 +24,8 @@ the faucet tops the agent up.
 kind: decision | finding | change | todo | lesson
 
 Source is filled in automatically: host (MEM_HOST or short hostname), agent
-(MEM_AGENT, e.g. claude-code/opus-5.5), session (MEM_SESSION or
-CLAUDE_CODE_SESSION_ID); the session's Claude Code title is read from its
+(MEM_AGENT, e.g. claude-code/opus-5.5), session (the agent's own conversation
+id: agy, Codex or Claude Code; MEM_SESSION elsewhere); the session's Claude Code title is read from its
 transcript.
 """
 import base64
@@ -84,13 +84,20 @@ def source():
     host = os.environ.get("MEM_HOST") or socket.gethostname().split(".")[0].lower()
     if "mac-mini" in host:
         host = "mac-mini"
-    if os.environ.get("MEM_AGENT"):
-        agent = os.environ["MEM_AGENT"]
-    elif os.environ.get("CLAUDECODE"):
+    e = os.environ
+    if e.get("MEM_AGENT"):
+        agent = e["MEM_AGENT"]
+    elif e.get("ANTIGRAVITY_AGENT"):
+        agent = "antigravity"
+    elif e.get("CODEX_THREAD_ID"):
+        agent = "codex"
+    elif e.get("CLAUDECODE"):
         agent = "claude-code"
     else:
-        agent = os.environ.get("AI_AGENT", "unknown")
-    sess = os.environ.get("MEM_SESSION") or os.environ.get("CLAUDE_CODE_SESSION_ID") or ""
+        agent = e.get("AI_AGENT", "unknown")
+    # the agent's own conversation id wins: agents (and their subagents) used to invent MEM_SESSION
+    sess = (e.get("ANTIGRAVITY_ROOT_CONVERSATION_ID") or e.get("ANTIGRAVITY_CONVERSATION_ID")
+            or e.get("CODEX_THREAD_ID") or e.get("MEM_SESSION") or e.get("CLAUDE_CODE_SESSION_ID") or "")
     return host, agent, sess
 
 
