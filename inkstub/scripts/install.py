@@ -40,8 +40,12 @@ def link_skill(skills_dir, agent):
         os.remove(old)  # the same skill under its old name
         print(f"removed old link {old}")
     link = os.path.join(home(skills_dir), "inkstub")
+    if os.path.islink(link) and os.path.realpath(link) != os.path.realpath(SKILL):
+        os.remove(link)  # left over from a copy that was moved or deleted
+        os.symlink(SKILL, link)
+        return print(f"relinked {link} -> {SKILL}")
     if os.path.lexists(link):
-        return print(f"already set up: {link}")
+        return print(f"already set up: {link}" if os.path.islink(link) else f"{link} is a folder, not a link; left it alone")
     os.makedirs(os.path.dirname(link), exist_ok=True)
     os.symlink(SKILL, link)
     print(f"linked {link}; {agent} picks it up in new conversations")
