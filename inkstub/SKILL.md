@@ -7,7 +7,7 @@ description: Log and look up the owner's project record (their Inkstub book on t
 
 The owner holds many threads at once across long conversations. Their Inkstub book (each user's own private, encrypted record on the Inkstub chain, shown at https://inkstub.app) is the one place to look things up. Writing to it is a habit, not an occasional task.
 
-Every call goes through `scripts/mem.sh` (in this skill's directory). The record lives on the **Inkstub chain**: this machine holds an **agent key** (`~/.config/inkstub/agent_key`, or `MEM_AGENT_KEY`) that the user authorized from their wallet; it signs every write into the user's book, and reads replay the book from the chain. Gas is free: the agent is topped up automatically. It needs `python3 -m pip install --user eth-account cryptography` once.
+Every call goes through `scripts/mem.sh` (in this skill's directory). The record lives on the **Inkstub chain**: this machine holds an **agent key** (`~/.config/inkstub/agent_key`, or `MEM_AGENT_KEY`) that the user authorized from their wallet; it signs every write into the user's book, and reads replay the book from the chain. Gas is free: the agent is topped up automatically. It needs only python3 (no pip packages).
 
 **End-to-end encrypted.** Topic, title, body, links and conversation names are encrypted on this machine with the user's content key (`~/.config/inkstub/content_key`, or `MEM_CONTENT_KEY`) before they are sent, and decrypted when read; the chain only stores ciphertext. The content key comes from inkstub.app → 密钥 (it is derived from the user's own wallet). Never print it, paste it into a chat, or commit it. `find` and every filter run locally on decrypted rows. Record ids are the chain's.
 

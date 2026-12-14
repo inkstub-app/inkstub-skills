@@ -19,6 +19,7 @@ import time
 import urllib.request
 
 import chain
+import purecrypto as pc
 
 DIR = chain.NEW_KEYS  # pairing always saves to ~/.config/inkstub
 STATE = os.path.join(DIR, "pairing.json")
@@ -56,11 +57,8 @@ def paired():
 
 
 def link(state):
-    from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
-    from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
-    from eth_account import Account
-    x = X25519PrivateKey.from_private_bytes(unb64u(state["x"])).public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)
-    req = {"i": state["id"], "a": Account.from_key(state["key"]).address, "x": b64u(x), "n": state["name"]}
+    x = pc.x25519_public(unb64u(state["x"]))
+    req = {"i": state["id"], "a": pc.address(state["key"]), "x": b64u(x), "n": state["name"]}
     return f"{APP}/#pair={b64u(json.dumps(req, ensure_ascii=False).encode())}"
 
 
@@ -76,11 +74,8 @@ def start(name):
     except (OSError, ValueError):
         state = None
     if not state:
-        from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
-        from cryptography.hazmat.primitives.serialization import Encoding, NoEncryption, PrivateFormat
-        from eth_account import Account
-        x = X25519PrivateKey.generate().private_bytes(Encoding.Raw, PrivateFormat.Raw, NoEncryption())
-        state = {"id": secrets.token_urlsafe(18), "key": Account.create().key.hex(), "x": b64u(x), "at": time.time(), "name": name}
+        x = os.urandom(32)
+        state = {"id": secrets.token_urlsafe(18), "key": pc.new_key(), "x": b64u(x), "at": time.time(), "name": name}
         save(STATE, json.dumps(state))
         log = open(os.path.join(DIR, "pair.log"), "a")
         subprocess.Popen([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "mem.py"), "pair", "--wait"],
@@ -89,21 +84,13 @@ def start(name):
 
 
 def open_box(xpriv, box):
-    from cryptography.hazmat.primitives import hashes
-    from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey, X25519PublicKey
-    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-    from cryptography.hazmat.primitives.kdf.hkdf import HKDF
     raw = unb64u(box)
-    shared = X25519PrivateKey.from_private_bytes(xpriv).exchange(X25519PublicKey.from_public_bytes(raw[:32]))
-    key = HKDF(algorithm=hashes.SHA256(), length=32, salt=b"", info=b"inkstub pair v1").derive(shared)
-    return json.loads(AESGCM(key).decrypt(raw[32:44], raw[44:], None))
+    key = pc.hkdf(pc.x25519(xpriv, raw[:32]), 32, b"", b"inkstub pair v1")
+    return json.loads(pc.AESGCM(key).decrypt(raw[32:44], raw[44:], None))
 
 
 def wait():
-    from eth_account import Account
-    from eth_account.messages import encode_defunct
     state = json.load(open(STATE))
-    acct = Account.from_key(state["key"])
     c = chain.Chain(state["key"])
     got = None
     while time.time() - state["at"] < TTL:
@@ -113,16 +100,15 @@ def wait():
                 got = open_box(unb64u(state["x"]), m["box"])
                 if got["owner"].lower() != m["owner"].lower():
                     sys.exit("pairing: the mailbox and the sealed box disagree on the owner; stopped")
-                h = c.call("consentHash(address,address)", ["address", "address"], [got["owner"], acct.address], ["bytes32"])[0]
-                sig = acct.sign_message(encode_defunct(primitive=h)).signature.hex()
-                mailbox(state["id"], {"sig": sig if sig.startswith("0x") else "0x" + sig})
+                h = c.call("consentHash(address,address)", ["address", "address"], [got["owner"], c.address], ["bytes32"])[0]
+                mailbox(state["id"], {"sig": pc.personal_sign(h, state["key"])})
             if got:
-                o = c.call("ownerOf(address)", ["address"], [acct.address], ["address"])[0]
+                o = c.call("ownerOf(address)", ["address"], [c.address], ["address"])[0]
                 if o.lower() == got["owner"].lower():
                     save(os.path.join(DIR, "agent_key"), state["key"] if state["key"].startswith("0x") else "0x" + state["key"])
                     save(os.path.join(DIR, "content_key"), got["ck"])
                     os.remove(STATE)
-                    print(f"paired: agent {acct.address} writes for {o}")
+                    print(f"paired: agent {c.address} writes for {o}")
                     return
         except Exception as e:
             print("pairing:", e, flush=True)

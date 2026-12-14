@@ -7,6 +7,9 @@ import urllib.error
 import urllib.request
 from datetime import datetime, timezone
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import purecrypto as pc  # noqa: E402
+
 RPC = os.environ.get("INKSTUB_RPC", "https://rpc.inkstub.app")
 FAUCET = os.environ.get("INKSTUB_FAUCET", "https://faucet.inkstub.app")
 CONTRACT = os.environ.get("INKSTUB_CONTRACT", "0xF755bd793B623c578dBfA723e9310056924F4Cb4")
@@ -14,16 +17,6 @@ CHAIN_ID = 79111
 KINDS = ["decision", "finding", "change", "todo", "lesson"]
 STATUSES = ["open", "done", "dropped"]
 ZERO = "0x" + "0" * 40
-
-
-def libs():
-    try:
-        from eth_account import Account
-        from eth_abi import decode, encode
-        from eth_utils import keccak
-    except ImportError:
-        sys.exit("missing eth-account: python3 -m pip install --user eth-account")
-    return Account, encode, decode, keccak
 
 
 NEW_KEYS = os.path.expanduser("~/.config/inkstub")
@@ -72,17 +65,17 @@ def rpc(method, *params):
 
 class Chain:
     def __init__(self, key):
-        self.Account, self.encode, self.decode, self.keccak = libs()
-        self.acct = self.Account.from_key(key)
-        self.address = self.acct.address
+        self.key = key
+        self.address = pc.address(key)
+        self.encode, self.decode = pc.abi_encode, pc.abi_decode
         self._owner = None
         self._nonce = None
 
     def sel(self, sig):
-        return self.keccak(text=sig)[:4]
+        return pc.keccak256(sig.encode())[:4]
 
     def topic(self, sig):
-        return "0x" + self.keccak(text=sig).hex().removeprefix("0x")
+        return "0x" + pc.keccak256(sig.encode()).hex()
 
     def call(self, sig, types, args, out):
         data = "0x" + (self.sel(sig) + self.encode(types, args)).hex()
@@ -111,7 +104,7 @@ class Chain:
         est = int(rpc("eth_estimateGas", {"from": self.address, "to": CONTRACT, "data": "0x" + data.hex()}), 16)
         tx = {"to": CONTRACT, "data": data, "nonce": self._nonce, "chainId": CHAIN_ID,
               "gas": est * 13 // 10 + 20000, "gasPrice": max(int(rpc("eth_gasPrice"), 16), 1000)}
-        h = rpc("eth_sendRawTransaction", "0x" + self.acct.sign_transaction(tx).raw_transaction.hex().removeprefix("0x"))
+        h = rpc("eth_sendRawTransaction", "0x" + pc.sign_tx(tx, self.key).hex())
         self._nonce += 1
         return self.receipt(h) if wait else h
 
