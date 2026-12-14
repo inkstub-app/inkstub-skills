@@ -106,7 +106,8 @@ def call(name, a, env):
 
 def main():
     env = dict(os.environ)
-    env.setdefault("MEM_SESSION", "mcp-" + uuid.uuid4().hex[:12])
+    native = [env.pop(v, None) for v in ("ANTIGRAVITY_ROOT_CONVERSATION_ID", "ANTIGRAVITY_CONVERSATION_ID", "CODEX_THREAD_ID")]
+    env["MEM_SESSION"] = next(filter(None, native), None) or env.get("MEM_SESSION") or "mcp-" + uuid.uuid4().hex[:12]
     for line in sys.stdin:
         if not line.strip():
             continue
