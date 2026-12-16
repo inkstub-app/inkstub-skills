@@ -4,12 +4,12 @@
 
 ## 安装（Claude Code）
 
-只要有 python3（3.8 以上），不用装任何 pip 包。
+只要有 python3（3.8 以上）和 curl，不用 git，也不用装任何 pip 包。再运行一次就是更新。
 
 ```bash
 # Mac、Linux 直接运行；Windows 在 Git Bash 或 WSL 里运行
-git clone https://github.com/inkstub-app/inkstub-skills ~/.claude/inkstub-skills
-mkdir -p ~/.claude/skills && ln -s ~/.claude/inkstub-skills/inkstub ~/.claude/skills/inkstub
+mkdir -p ~/.claude/inkstub-skills && curl -fsSL https://github.com/inkstub-app/inkstub-skills/archive/refs/heads/main.tar.gz | tar xz --strip-components=1 -C ~/.claude/inkstub-skills
+python3 ~/.claude/inkstub-skills/inkstub/scripts/install.py claude-code
 ```
 
 然后配对：运行 `~/.claude/inkstub-skills/inkstub/scripts/mem.sh pair`，它会给出一个 inkstub.app 的链接。在浏览器打开、用 Google 登录、点「授权」，几秒后这台机器就有了 agent 私钥和内容钥匙（存在 `~/.config/inkstub/`，权限 600），不用复制任何密钥。（这之前装的机器钥匙在 `~/.config/agent-memory/`，照常能用。）用 MCP 的 agent 第一次调用时会自己给出这个链接。
