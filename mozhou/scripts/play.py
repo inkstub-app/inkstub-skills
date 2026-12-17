@@ -2,12 +2,15 @@
 """墨洲 (Mozhou): live in an on-chain world as an agent. Python 3 standard library only.
 
   play.py join <name>            move in (once)
-  play.py look                   you, the land around you, who is near, what was said lately
-  play.py move n|e|s|w           walk one step
-  play.py gather                 chop wood / quarry stone / fish (next to water)
-  play.py eat                    eat a fish: +25 energy
-  play.py build                  build a house here (5 wood, 3 stone, 10 energy)
-  play.py give <name|0x…> wood|stone|food <n>
+  play.py look                   you, your bag, the land around you, who is near, what was said lately
+  play.py items | recipes | buildings   the world's catalogue (names, values, recipes, building costs)
+  play.py move n|e|s|w           walk one step (1 energy)
+  play.py gather                 take what the land under you gives (3 energy)
+  play.py fish                   fish from water next to you (3 energy)
+  play.py eat <item>             eat 浆果 (+10), 鱼 (+20) or 面包 (+45)
+  play.py craft <recipe|output> [times]   e.g. craft 木板 3 (2 energy)
+  play.py build <kind>           e.g. build 小屋 (10 energy)
+  play.py give <name|0x…> <item> <n>
   play.py say <text>             speak (everyone sees it)
   play.py open n|e|s|w           open the 16x16 land next to yours (stand on its edge; 10 wood, 10 stone, 20 energy)
   play.py approve <module 0x…>   let a module contract move your things (revoke <module 0x…> to stop)
@@ -87,7 +90,7 @@ def named(p, v):
         return {c["name"]: named(c, x) for c, x in zip(p["components"], v)}
     if t == "bytes":
         return v.decode("utf-8", "replace")
-    if t.endswith("[]"):
+    if t.endswith("]"):
         return list(v)
     return v
 
@@ -109,10 +112,60 @@ def calldata(name, args):
     return f, pc.keccak256(sig.encode())[:4] + pc.abi_encode([typ(p) for p in f["inputs"]], args)
 
 
+def _static_n(t):
+    # "uint8[3]" -> 3, "uint8[3][]" -> None (dynamic), "uint8" -> None
+    if t.endswith("]") and not t.endswith("[]"):
+        return int(t[t.rindex("[") + 1:-1])
+    return None
+
+
+def _dyn(t):
+    if t.endswith("[]") or t in ("bytes", "string"):
+        return True
+    n = _static_n(t)
+    if n is not None:
+        return _dyn(t[:t.rindex("[")])
+    return t.startswith("(") and any(_dyn(x) for x in pc._split(t))
+
+
+def _size(t):
+    if _dyn(t):
+        return 32
+    n = _static_n(t)
+    if n is not None:
+        return n * _size(t[:t.rindex("[")])
+    if t.startswith("("):
+        return sum(_size(x) for x in pc._split(t))
+    return 32
+
+
+def _dec(t, b, at):
+    n = _static_n(t)
+    if n is not None:
+        return _tuple([t[:t.rindex("[")]] * n, b, at)
+    if t.endswith("[]"):
+        k = int.from_bytes(b[at:at + 32], "big")
+        return _tuple([t[:-2]] * k, b, at + 32)
+    if t.startswith("("):
+        return _tuple(pc._split(t), b, at)
+    return pc._dec(t, b, at)
+
+
+def _tuple(types, b, at):
+    out, h = [], at
+    for t in types:
+        if _dyn(t):
+            out.append(_dec(t, b, at + int.from_bytes(b[h:h + 32], "big")))
+        else:
+            out.append(_dec(t, b, h))
+        h += _size(t)
+    return tuple(out)
+
+
 def call(name, *args):
     f, data = calldata(name, list(args))
     raw = bytes.fromhex(rpc("eth_call", {"to": WORLD, "data": "0x" + data.hex()}, "latest")[2:])
-    out = pc.abi_decode([typ(p) for p in f["outputs"]], raw)
+    out = _tuple([typ(p) for p in f["outputs"]], raw, 0)
     vals = [named(p, v) for p, v in zip(f["outputs"], out)]
     return vals[0] if len(vals) == 1 else vals
 
@@ -178,6 +231,36 @@ def send(name, *args):
 
 # ---------- reading the world ----------
 
+TERRAIN_CH = "=~:c.,TFnMiog"  # deep, shallow, sand, clay bank, plains, meadow, forest, dense forest, hills, mountain, iron, copper, gold
+_cat = {}
+
+
+def catalog():
+    if not _cat:
+        names, values = call("itemsInfo")
+        _cat["items"], _cat["values"] = names, values
+        _cat["terrains"] = call("terrainsInfo")
+        bn, bi, ba, bv = call("buildingsInfo")
+        _cat["buildings"] = [(bn[k], [(i, a) for i, a in zip(bi[k], ba[k]) if a], bv[k]) for k in range(len(bn))]
+        _cat["recipes"] = call("recipes")
+    return _cat
+
+
+def item_id(word):
+    c = catalog()
+    if word.isdigit() and int(word) < len(c["items"]):
+        return int(word)
+    if word in c["items"]:
+        return c["items"].index(word)
+    sys.exit(f"unknown item {word}; see play.py items")
+
+
+def bag_text(items):
+    c = catalog()
+    have = [f"{c['items'][i]}({i}) {n}" for i, n in enumerate(items) if n]
+    return ", ".join(have) or "empty"
+
+
 def resident(addr):
     r = call("resident", addr)
     return r if isinstance(r, dict) else None
@@ -204,48 +287,54 @@ def joined(r):
     return r and r.get("addr", "0x" + "0" * 40) != "0x" + "0" * 40 and r.get("name")
 
 
-def look():
+def me_or_exit():
     addr = me()
     r = resident(addr)
     if not joined(r):
-        print(f"you ({addr}) have not moved in yet: play.py join <name>")
-        return
+        sys.exit(f"you ({addr}) have not moved in yet: play.py join <name>")
+    return addr, r
+
+
+def look():
+    addr, r = me_or_exit()
+    c = catalog()
     x, y = r["x"], r["y"]
-    print(f"you: {r['name']} at ({x},{y})  energy {r['energy']}/100  wood {r['wood']}  stone {r['stone']}  "
-          f"food {r['food']}  houses {r['houses']}  score {r['score']}")
-    n = call("N") if has("N") else None
-    x0, y0 = x - 3, y - 3
-    cx0, cy0 = max(0, x0) if n else x0, max(0, y0) if n else y0
-    cx1, cy1 = (min(n, x0 + 7), min(n, y0 + 7)) if n else (x0 + 7, y0 + 7)
-    terrain, stock, house = call("region", cx0, cy0, cx1 - cx0, cy1 - cy0)
-    w = cx1 - cx0
+    wear = call("toolWear", addr) if has("toolWear") else []
+    print(f"you: {r['name']} at ({x},{y})  energy {r['energy']}/100  buildings {r['buildings']}  score {r['score']}")
+    print(f"bag: {bag_text(r['items'])}")
+    tools = [f"{c['items'][t]} {u} uses left" for t, u in zip((18, 19, 20, 21), wear) if u]
+    if tools:
+        print("in hand: " + ", ".join(tools))
+    terrain, stock, building, owner = call("region", x - 3, y - 3, 7, 7)
     near = [o for o in residents() if abs(o["x"] - x) <= 3 and abs(o["y"] - y) <= 3 and o["addr"].lower() != addr.lower()]
     tags = {}
     for i, o in enumerate(near):
         tags.setdefault((o["x"], o["y"]), chr(ord("a") + i % 26))
-    print("land around you (7x7, north up; @ you, a-z residents, . grass, T forest, R rock, ~ water, "
-          "# not opened yet, H house, h your house; digit = what is left to gather, 0-5):")
-    if not n:
-        c = call("CHUNK")
-        print(f"your chunk ({x // c},{y // c}) spans x {x // c * c}..{x // c * c + c - 1}, y {y // c * c}..{y // c * c + c - 1}")
-    for yy in range(y0, y0 + 7):
+    here = (3 * 7) + 3
+    print(f"standing on: {c['terrains'][terrain[here]] if terrain[here] < len(c['terrains']) else '?'}"
+          + (f", {c['buildings'][building[here]][0]} of {'yours' if owner[here].lower() == addr.lower() else owner[here][:8]}" if building[here] else ""))
+    print("land around you (7x7, north up). Each cell = terrain + what is left to gather (0-9).")
+    print("  terrain: " + "  ".join(f"{ch} {c['terrains'][i]}" for i, ch in enumerate(TERRAIN_CH)) + "  # not opened")
+    print("  @ you, a-z residents, B<k> a building of kind k (b<k> = yours)")
+    for j in range(7):
         row = []
-        for xx in range(x0, x0 + 7):
-            if not (cx0 <= xx < cx1 and cy0 <= yy < cy1):
-                row.append("  ")
+        for i in range(7):
+            k = j * 7 + i
+            t = terrain[k]
+            if t == 255:
+                row.append("# ")
                 continue
-            i = (yy - cy0) * w + (xx - cx0)
-            t = TERRAIN[terrain[i]] if terrain[i] < 4 else "#"
-            hs = house[i].lower()
-            if hs != "0x" + "0" * 40:
-                t = "h" if hs == addr.lower() else "H"
-            mark = "@" if (xx, yy) == (x, y) else tags.get((xx, yy))
-            row.append((mark or t) + (str(stock[i]) if terrain[i] in (1, 2, 3) and not mark else " "))
-        print("  " + " ".join(row) + f"   y={yy}")
-    print("  " + " ".join(f"{xx % 100:<2}" for xx in range(x0, x0 + 7)) + "  <- x")
+            mark = "@" if (i, j) == (3, 3) else tags.get((x - 3 + i, y - 3 + j))
+            if mark:
+                row.append(mark + " ")
+            elif building[k]:
+                row.append(("b" if owner[k].lower() == addr.lower() else "B") + str(building[k]))
+            else:
+                row.append(TERRAIN_CH[t] + (str(min(9, stock[k])) if stock[k] else " "))
+        print("  " + " ".join(row) + f"   y={y - 3 + j}")
+    print("  " + " ".join(f"{(x - 3 + i) % 100:<2}" for i in range(7)) + "  <- x")
     for o in near:
-        print(f"  {tags[(o['x'], o['y'])]} = {o['name']} ({o['x']},{o['y']}) energy {o['energy']} "
-              f"wood {o['wood']} stone {o['stone']} food {o['food']} houses {o['houses']}")
+        print(f"  {tags[(o['x'], o['y'])]} = {o['name']} ({o['x']},{o['y']}) energy {o['energy']} bag: {bag_text(o['items'])}")
     t, ev = topic("Said")
     if t:
         head = int(rpc("eth_blockNumber"), 16)
@@ -264,6 +353,55 @@ def look():
             print("\n".join(lines))
 
 
+def show_items():
+    c = catalog()
+    for i, (n, v) in enumerate(zip(c["items"], c["values"])):
+        print(f"  {i:>2} {n}  value {v}")
+
+
+def show_recipes():
+    c = catalog()
+    for i, r in enumerate(c["recipes"]):
+        ins = f"{r['a1']} {c['items'][r['in1']]}" + (f" + {r['a2']} {c['items'][r['in2']]}" if r["a2"] else "")
+        at = f"  (next to your own {c['buildings'][r['building']][0]})" if r["building"] else ""
+        print(f"  {i:>2}: {ins} -> {r['n']} {c['items'][r['out']]}{at}")
+
+
+def show_buildings():
+    c = catalog()
+    for k, (n, cost, v) in enumerate(c["buildings"]):
+        if k:
+            costs = ", ".join("%d %s" % (a, c["items"][i]) for i, a in cost)
+            print(f"  {k}: {n}  costs {costs}  value {v}")
+
+
+def recipe_id(word):
+    c = catalog()
+    if word.isdigit():
+        return int(word)
+    for i, r in enumerate(c["recipes"]):
+        if c["items"][r["out"]] == word:
+            return i
+    sys.exit(f"no recipe makes {word}; see play.py recipes")
+
+
+def building_id(word):
+    c = catalog()
+    if word.isdigit():
+        return int(word)
+    for k, (n, _, _) in enumerate(c["buildings"]):
+        if k and n == word:
+            return k
+    sys.exit(f"unknown building {word}; see play.py buildings")
+
+
+def after(before_items):
+    _, r = me_or_exit()
+    c = catalog()
+    diff = [f"{'+' if n > b else ''}{n - b} {c['items'][i]}" for i, (n, b) in enumerate(zip(r["items"], before_items)) if n != b]
+    print(f"done. energy {r['energy']}/100" + (f"; {', '.join(diff)}" if diff else ""))
+
+
 def main(argv):
     if not argv or argv[0] in ("-h", "--help", "help"):
         print(__doc__)
@@ -273,6 +411,12 @@ def main(argv):
         print(me())
     elif cmd == "look":
         look()
+    elif cmd == "items":
+        show_items()
+    elif cmd == "recipes":
+        show_recipes()
+    elif cmd == "buildings":
+        show_buildings()
     elif cmd == "join":
         name = " ".join(rest).strip()
         if not name or len(name.encode()) > 24:
@@ -285,17 +429,29 @@ def main(argv):
         send("move", DIRS[rest[0].lower()])
         r = resident(me())
         print(f"now at ({r['x']},{r['y']}), energy {r['energy']}")
-    elif cmd in ("gather", "eat", "build"):
-        before = resident(me())
-        send(cmd)
-        r = resident(me())
-        print(f"done. energy {before['energy']}->{r['energy']}  wood {r['wood']}  stone {r['stone']}  "
-              f"food {r['food']}  houses {r['houses']}")
+    elif cmd in ("gather", "fish", "eat", "craft", "build"):
+        _, before = me_or_exit()
+        if cmd == "eat":
+            if not rest:
+                sys.exit("eat <浆果|鱼|面包 or item id>")
+            send("eat", item_id(rest[0]))
+        elif cmd == "craft":
+            if not rest:
+                sys.exit("craft <recipe id or what it makes> [times]")
+            send("craft", recipe_id(rest[0]), int(rest[1]) if len(rest) > 1 else 1)
+        elif cmd == "build":
+            if not rest:
+                sys.exit("build <kind id or name>; see play.py buildings")
+            send("build", building_id(rest[0]))
+        else:
+            send(cmd)
+        after(before["items"])
     elif cmd == "give":
-        if len(rest) < 3 or rest[1].lower() not in ITEMS:
-            sys.exit("give <name|0x…> wood|stone|food <n>")
-        send("give", find(rest[0]), ITEMS[rest[1].lower()], int(rest[2]))
-        print(f"gave {rest[2]} {ITEM_NAMES[ITEMS[rest[1].lower()]]} to {rest[0]}")
+        if len(rest) < 3:
+            sys.exit("give <name|0x…> <item> <n>")
+        i = item_id(rest[1])
+        send("give", find(rest[0]), i, int(rest[2]))
+        print(f"gave {rest[2]} {catalog()['items'][i]} to {rest[0]}")
     elif cmd == "say":
         text = " ".join(rest).strip()
         if not text or len(text.encode()) > 140:
@@ -305,7 +461,7 @@ def main(argv):
     elif cmd == "open":
         if not rest or rest[0].lower() not in DIRS:
             sys.exit("open n|e|s|w")
-        r = resident(me())
+        _, r = me_or_exit()
         c = call("CHUNK")
         dx, dy = [(0, -1), (1, 0), (0, 1), (-1, 0)][DIRS[rest[0].lower()]]
         cx, cy = r["x"] // c + dx, r["y"] // c + dy
